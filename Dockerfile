@@ -25,8 +25,9 @@ RUN chown -R www-data:www-data /var/www/storage /var/www/bootstrap/cache
 
 EXPOSE 80
 
-# รัน Migration อัตโนมัติทุกครั้งที่ Container เริ่มทำงาน (ทั้งตอน Deploy ใหม่ และตอนตื่นจาก Sleep Mode บน Free Tier)
+# รัน Migration + Seeder อัตโนมัติทุกครั้งที่ Container เริ่มทำงาน (ทั้งตอน Deploy ใหม่ และตอนตื่นจาก Sleep Mode บน Free Tier)
 # แล้วค่อยเริ่ม Web Server ต่อ (ใช้ artisan serve แทน Nginx+PHP-FPM เพื่อความง่ายบน Free Tier)
-# หมายเหตุ: ถ้า migrate ล้มเหลว container จะไม่ start และ Render จะโชว์ error ใน Logs ทันที
-# ห้ามใส่ db:seed ไว้ในบรรทัดนี้ เพราะจะรันซ้ำทุกครั้งที่ container เริ่ม ทำให้ข้อมูลซ้ำ/ชนกับ unique constraint
-CMD ["sh", "-c", "php artisan migrate --force && php artisan serve --host=0.0.0.0 --port=80"]
+# หมายเหตุ: Render Free Plan ไม่มี Shell/One-Off Jobs ให้ (เป็นฟีเจอร์ของแพลนเสียเงิน)
+# จึงต้องผูก db:seed ไว้ในนี้ด้วย โดย Seeder ของโปรเจกต์นี้ถูกเขียนให้ idempotent (ใช้ firstOrCreate) จึงรันซ้ำได้อย่างปลอดภัย ไม่สร้างข้อมูลซ้ำ
+# หมายเหตุ: ถ้า migrate/seed ล้มเหลว container จะไม่ start และ Render จะโชว์ error ใน Logs ทันที
+CMD ["sh", "-c", "php artisan migrate --force && php artisan db:seed --force && php artisan serve --host=0.0.0.0 --port=80"]

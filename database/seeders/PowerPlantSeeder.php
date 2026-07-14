@@ -19,7 +19,13 @@ class PowerPlantSeeder extends Seeder
         ];
 
         foreach ($plants as $plant) {
-            $created = PowerPlant::create($plant);
+            // ใช้ firstOrCreate ตาม code (unique) แทน create เพื่อให้รัน Seeder ซ้ำได้โดยไม่ error/ไม่ได้ข้อมูลซ้ำ
+            $created = PowerPlant::firstOrCreate(['code' => $plant['code']], $plant);
+
+            // สร้างค่าการอ่านย้อนหลังเฉพาะตอนเพิ่งสร้างโรงไฟฟ้าใหม่ (กันข้อมูล readings ซ้ำเมื่อรัน seed ซ้ำ)
+            if (! $created->wasRecentlyCreated) {
+                continue;
+            }
 
             // สร้างค่าการอ่านย้อนหลัง 24 ชั่วโมง ทุก 1 ชั่วโมง
             foreach (range(1, 24) as $hour) {

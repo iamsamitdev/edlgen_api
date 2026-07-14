@@ -35,14 +35,16 @@ RUN chown -R www-data:www-data /var/www/storage /var/www/bootstrap/cache
 
 EXPOSE 80
 
-# รัน Migration อัตโนมัติทุกครั้งที่ container เริ่มทำงาน แล้วค่อยเริ่ม Web Server ต่อ
-# (ตอน Deploy ใหม่ และตอนตื่นจาก Sleep Mode บน Free Tier) - ไม่ต้องเข้า Shell มา migrate เองอีกต่อไป
-CMD ["sh", "-c", "php artisan migrate --force && php artisan serve --host=0.0.0.0 --port=80"]
+# รัน Migration + Seeder อัตโนมัติทุกครั้งที่ Container เริ่มทำงาน (ทั้งตอน Deploy ใหม่ และตอนตื่นจาก Sleep Mode บน Free Tier)
+# แล้วค่อยเริ่ม Web Server ต่อ
+# หมายเหตุ: Render Free Plan ไม่มี Shell/One-Off Jobs ให้ (เป็นฟีเจอร์ของแพลนเสียเงิน)
+# จึงต้องผูก db:seed ไว้ในนี้ด้วย โดย Seeder ของโปรเจกต์นี้ถูกเขียนให้ idempotent (ใช้ firstOrCreate) จึงรันซ้ำได้อย่างปลอดภัย ไม่สร้างข้อมูลซ้ำ
+CMD ["sh", "-c", "php artisan migrate --force && php artisan db:seed --force && php artisan serve --host=0.0.0.0 --port=80"]
 ```
 
 > ⚠️ **ข้อควรระวัง:** ห้ามใช้ `chown -r` (ตัว r เล็ก) เพราะ BusyBox ของ Alpine รองรับเฉพาะ `-R` (ตัวใหญ่) แบบเดียวกับ Linux ทั่วไป ถ้าพิมพ์ผิดตัวเล็กจะได้ error `chown: unrecognized option` และ build ล้มเหลวทันที
 
-> 📌 **ทำไมให้ migrate รันใน Docker เลย:** เดิมทีคู่มือนี้ให้เข้า Render Shell มา `php artisan migrate --force` เองหลัง Deploy ซึ่งต้องจำทำทุกครั้งและมีโอกาสลืม จึงย้ายมาผูกไว้กับคำสั่งเริ่มต้น Container ใน `CMD` แทน ข้อดีคือ Schema จะอัปเดตอัตโนมัติทุกครั้งที่ Deploy หรือ container ตื่นจาก Sleep Mode โดยไม่ต้องทำอะไรเพิ่ม ข้อควรรู้คือ **ห้ามใส่ `db:seed` ต่อในบรรทัดนี้** เพราะ Seeder ของโปรเจกต์นี้ (`PowerPlantSeeder`, `DatabaseSeeder`) ไม่ได้เช็คข้อมูลซ้ำก่อน insert ถ้ารันทุกครั้งที่ container start จะได้ข้อมูลโรงไฟฟ้าซ้ำและ `users.email` ชนกับ unique constraint จน error - การ seed ข้อมูลตัวอย่างจึงยังต้องสั่งเองครั้งเดียวผ่าน Render Shell (ดู Step 5)
+> 📌 **ทำไมให้ migrate + seed รันใน Docker เลย แทนที่จะเข้า Shell มาสั่งเอง:** เพราะ **Render Free Plan ไม่มีเมนู Shell และ One-Off Jobs ให้ใช้งาน** (ในหน้า Dashboard จะเห็นไอคอนสายฟ้า ⚡ กำกับอยู่ที่เมนู Shell, Scaling, Disk, One-Off Jobs ซึ่งหมายถึงต้องอัปเกรดเป็นแพลนเสียเงินก่อนถึงจะกดใช้ได้) วิธีเดียวที่รันคำสั่งบน Container ของ Free Plan ได้คือผูกไว้กับคำสั่งเริ่มต้น (`CMD`) เท่านั้น จึงต้องออกแบบให้ทั้ง `migrate` และ `db:seed` รันซ้ำได้อย่างปลอดภัยทุกครั้งที่ Container Start (ดูหัวข้อ Seeder แบบ Idempotent ด้านล่าง)
 
 ### 1.2 ดันโค้ดขึ้น GitHub
 
@@ -101,25 +103,31 @@ _เมื่อใส่ครบถ้วนแล้ว ให้กดปุ
 
 ---
 
-## ⚡ Step 5: ตรวจสอบ Migration (อัตโนมัติ) + ใส่ข้อมูลตัวอย่างด้วย Seeder (manual)
+## ⚡ Step 5: ตรวจสอบว่า Migration + Seed สำเร็จ (ไม่ต้องเข้า Shell)
 
-ตั้งแต่ Step 1.1 คำสั่ง `php artisan migrate --force` ถูกผูกไว้กับ `CMD` ของ Dockerfile แล้ว ดังนั้น**ไม่ต้องเข้า Shell มา migrate เองอีก** ทุกครั้งที่ Deploy สำเร็จและ container เริ่มทำงาน โครงสร้างตารางจะถูกสร้าง/อัปเดตบน Aiven MySQL ให้อัตโนมัติ
+ตั้งแต่ Step 1.1 ทั้ง `php artisan migrate --force` และ `php artisan db:seed --force` ถูกผูกไว้กับ `CMD` ของ Dockerfile แล้ว ดังนั้น**ไม่ต้องเข้า Shell มาสั่งเองเลย** — และบน Render Free Plan ก็**ไม่มีเมนู Shell ให้ใช้อยู่แล้ว** (ต้องอัปเกรดแพลนก่อนถึงจะปลดล็อก) ทุกครั้งที่ Deploy สำเร็จและ container เริ่มทำงาน ทั้งโครงสร้างตารางและข้อมูลตัวอย่างจะถูกสร้าง/อัปเดตบน Aiven MySQL ให้อัตโนมัติ
 
-สิ่งที่ยังต้องทำเองผ่าน **Shell** (ครั้งเดียวพอ) คือการใส่ข้อมูลตัวอย่าง เพราะ Seeder ของโปรเจกต์นี้รันซ้ำแล้วข้อมูลจะซ้ำ/ชนกัน จึงตั้งใจไม่ให้รันอัตโนมัติทุกครั้ง:
+วิธีตรวจสอบว่าขั้นตอนนี้สำเร็จ (ใช้ได้ทั้งบน Free Plan):
 
-1. รอจนสถานะบน Render ขึ้นสีเขียว **Live** แล้วดูที่แท็บ **Logs** ว่าเห็นบรรทัด migrate สำเร็จ (เช่น `Migrating: ...` ตามด้วย `Migrated: ...`) ก่อน
-2. ที่เมนูด้านซ้ายของ Render เลือกหัวข้อ **Shell** แล้วพิมพ์:
-    ```bash
-    php artisan db:seed --force
+1. รอจนสถานะบน Render ขึ้นสีเขียว **Live**
+2. เปิดแท็บ **Logs** ทางเมนูด้านซ้าย ต้องเห็นบรรทัดประมาณนี้ก่อนที่ server จะเริ่มทำงาน:
     ```
-    (ใส่ผู้ใช้ทดสอบ `engineer@edlgen.la` และโรงไฟฟ้าจำลอง 5 แห่งพร้อมค่าการอ่านย้อนหลัง — **ห้าม**ใช้ `migrate:fresh --seed` บนฐานข้อมูล Production เพราะคำสั่ง fresh จะลบตารางเดิมทั้งหมดก่อน)
-3. ถ้าต้อง Deploy ใหม่ในอนาคตและมี Migration ไฟล์เพิ่ม ก็ไม่ต้องทำอะไรเพิ่มเติม เพราะ `CMD` จะรัน migrate ให้เองทุกครั้งตามข้อ 1
+    Migrating: 2026_07_14_071459_create_power_plants_table
+    Migrated:  2026_07_14_071459_create_power_plants_table (xx.xxms)
+    ...
+    INFO  Server running on [http://0.0.0.0:80].
+    ```
+3. ทดสอบเรียก API จริงผ่านเบราว์เซอร์หรือ Postman ที่ `https://<ชื่อแอปของคุณ>.onrender.com/api/v1/login` ด้วยข้อมูลผู้ใช้ทดสอบ `engineer@edlgen.la` / `password123` — ถ้า Login ผ่านและ `GET /api/v1/power-plants` คืนโรงไฟฟ้า 5 แห่ง แปลว่า Migration และ Seed ทำงานสำเร็จครบ
+4. ถ้าต้อง Deploy ใหม่ในอนาคตและมี Migration ไฟล์เพิ่ม ก็ไม่ต้องทำอะไรเพิ่มเติม เพราะ `CMD` จะรัน migrate/seed ให้เองทุกครั้งตามข้อ 1-2
+
+> 📌 **เรื่อง Seeder แบบ Idempotent:** เพราะต้องรัน `db:seed` ซ้ำได้ทุกครั้งที่ container start (ไม่มี Shell ให้สั่งครั้งเดียว) โค้ดใน `DatabaseSeeder.php` และ `PowerPlantSeeder.php` จึงถูกปรับให้ใช้ `firstOrCreate()` แทน `create()`/`factory()->create()` — เช็คก่อนว่ามี `email`/`code` นั้นอยู่แล้วหรือยัง ถ้ามีแล้วจะข้ามไปเลย ไม่สร้างข้อมูลซ้ำหรือชน unique constraint
 
 ---
 
 ## ⚠️ ข้อจำกัดของแพลนฟรีที่ต้องระวัง
 
 - **เซิร์ฟเวอร์หลับ (Sleep Mode):** หากไม่มีผู้ใช้งานเข้าเว็บนานเกิน 15 นาที Render จะปิดตัวเองชั่วคราว การเข้าเว็บครั้งต่อไปจะใช้เวลาปลุกเซิร์ฟเวอร์ประมาณ 30-50 วินาที
+- **ไม่มี Shell / One-Off Jobs:** เมนู **Shell**, **Scaling**, **Disk**, **One-Off Jobs** ในหน้า Dashboard ของ Free Plan จะมีไอคอนสายฟ้า ⚡ กำกับไว้ หมายถึงต้องอัปเกรดเป็นแพลนเสียเงินก่อนถึงจะใช้ได้ ดังนั้นคำสั่งใด ๆ ที่ต้องรันหลัง Deploy (เช่น migrate, seed) **ต้องผูกไว้กับ `CMD` ของ Dockerfile เท่านั้น** จะเข้าไปพิมพ์คำสั่งเองแบบ interactive ไม่ได้ (ดู Step 1.1 และ Step 5)
 - **พื้นที่เก็บไฟล์ชั่วคราว:** การอัปโหลดไฟล์ผ่าน `Laravel Storage` บน Render แพลนฟรี ไฟล์จะหายไปเมื่อเซิร์ฟเวอร์สั่ง Restart แนะนำให้ใช้บริการภายนอก เช่น **Cloudinary** หรือ **AWS S3** ในการเก็บรูปภาพ/ไฟล์ถาวร
 
 ---
@@ -129,4 +137,5 @@ _เมื่อใส่ครบถ้วนแล้ว ให้กดปุ
 - **`Class "App\Http\Controllers\Api\V1\...Controller" not found` หลัง Deploy:** เครื่องพัฒนา Windows/macOS มองชื่อไฟล์แบบไม่สนตัวพิมพ์เล็ก-ใหญ่ (Case-insensitive) แต่ Container บน Render รันบน Alpine Linux ซึ่ง**สนตัวพิมพ์เล็ก-ใหญ่**ของชื่อโฟลเดอร์/ไฟล์เสมอ โปรเจกต์นี้มีโฟลเดอร์ Controller อยู่ที่ `app/Http/Controllers/api/v1/` (ตัวเล็ก) แต่ไฟล์ประกาศ `namespace App\Http\Controllers\Api\V1;` (ตัวใหญ่) ถ้า Deploy แล้วเจอ error นี้ ให้แก้ให้ตรงกันทั้ง 3 จุด: ชื่อโฟลเดอร์จริง, `namespace` ที่ประกาศในไฟล์ Controller, และ `use ...Controller;` ใน `routes/api.php`
 - **`SQLSTATE[HY000] [2002] ... SSL connection error` / Deploy ค้างที่สถานะ "Deploy failed":** เพราะ `migrate` รันอัตโนมัติใน `CMD` แล้ว ถ้า SSL ผิดพลาด container จะไม่ start เลย ให้ดูสาเหตุที่แท็บ **Logs** ก่อนเสมอ ปกติแปลว่ายังไม่ได้ตั้งค่า `MYSQL_ATTR_SSL_CA` หรือไฟล์ `ca.pem` ไม่ถูกคัดลอกเข้า image (ดู Step 4)
 - **Container ขึ้น "Deploy failed" เพราะ Migration ไฟล์มีปัญหา:** เนื่องจาก migrate ผูกกับ `CMD` ทุกครั้งที่ start ถ้ามี Migration ใดพังกลางทาง แอปทั้งตัวจะไม่ขึ้นเลย (ต่างจากตอนรันมือที่แก้แล้วลองใหม่ได้ทันที) ให้แก้ไฟล์ Migration ที่ผิดแล้ว push โค้ดใหม่เพื่อ Deploy ซ้ำ
+- **อยากรันคำสั่ง artisan อื่น ๆ เอง (เช่น debug ข้อมูล) แต่ไม่มี Shell:** บน Free Plan ทำไม่ได้โดยตรง ทางเลือกคือ (1) อัปเกรดเป็นแพลนเสียเงินเพื่อปลดล็อก Shell/One-Off Jobs หรือ (2) เพิ่ม Route ชั่วคราวใน `routes/api.php` ที่เรียก Artisan command ผ่าน `Artisan::call()` แล้วลบออกทันทีหลังใช้งานเสร็จ (ห้ามปล่อยทิ้งไว้เพราะเป็นช่องโหว่ความปลอดภัย)
 - **`composer install` ล้มเหลวเพราะ `ext-mbstring` หายไป:** อิมเมจ `php:8.3-fpm-alpine` ไม่มี `mbstring` มาให้ตั้งแต่ต้น ต้องติดตั้งผ่าน `docker-php-ext-install mbstring` ร่วมกับ `apk add oniguruma-dev` ก่อนเสมอ (แก้ไว้ใน `Dockerfile` แล้ว)
