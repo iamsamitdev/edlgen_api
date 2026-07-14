@@ -135,6 +135,19 @@ _เมื่อใส่ครบถ้วนแล้ว ให้กดปุ
 ## 🐞 Troubleshooting เฉพาะโปรเจกต์นี้
 
 - **`Class "App\Http\Controllers\Api\V1\...Controller" not found` หลัง Deploy (แสดงเป็น `{"message": "Server Error"}` เพราะ `APP_DEBUG=false`):** เครื่องพัฒนา Windows/macOS มองชื่อไฟล์แบบไม่สนตัวพิมพ์เล็ก-ใหญ่ (Case-insensitive) แต่ Container บน Render รันบน Alpine Linux ซึ่ง**สนตัวพิมพ์เล็ก-ใหญ่**ของชื่อโฟลเดอร์/ไฟล์เสมอ เคยเจอปัญหานี้ในโปรเจกต์นี้จริง (โฟลเดอร์ Controller เป็น `app/Http/Controllers/api/v1/` ตัวเล็ก แต่ประกาศ `namespace App\Http\Controllers\Api\V1;` ตัวใหญ่) — **แก้ไว้แล้ว**โดย `git mv` เปลี่ยนชื่อโฟลเดอร์เป็น `Api/V1` ให้ตรงกับ namespace ถ้าเจอ error แบบนี้อีกในอนาคต (เช่น เพิ่ม Controller ใหม่) ให้ตรวจ 3 จุดนี้ให้ตรงกันเสมอ: ชื่อโฟลเดอร์จริง, `namespace` ที่ประกาศในไฟล์ Controller, และ `use ...Controller;` ใน `routes/api.php`
+
+#### ℹ️ ทำไมต้องเป็น Linux ถึงพัง แต่ Windows รันผ่าน?
+
+ไม่ใช่ข้อจำกัดของ Linux ที่ "ห้ามใช้ตัวเล็ก" — Linux เป็น case-sensitive filesystem แปลว่ามันมองว่า `api` กับ `Api` คือคนละโฟลเดอร์กัน ต้นตอบั๊กจริง ๆ คือ **ชื่อโฟลเดอร์กับ `namespace` ที่ประกาศในไฟล์ไม่ตรงกัน** ไม่ใช่เพราะเป็นตัวเล็ก ถ้าตั้งเป็น `api/v1` ตัวเล็กล้วน แล้วให้ทุกจุด (โฟลเดอร์, `namespace`, `use`) เป็นตัวเล็กเหมือนกันหมด ก็จะรันได้ปกติทั้งบน Windows และ Linux เช่นกัน — Windows ไม่สนเรื่อง case เลยรันผ่านได้ปกติแม้ตอนนั้นจะไม่ตรงกัน แต่พอไป Linux (Render) แล้วมันหา path `Api/V1/...` (ตามที่ `namespace`/`use` ระบุ) แต่ของจริงอยู่ที่ `api/v1/...` เลย "Class not found"
+
+#### ℹ️ ทำไมเลือกแก้เป็น `Api/V1` (ตัวใหญ่) ไม่ใช่ `api/v1` (ตัวเล็ก) — เป็น Convention ของ PSR-4/Laravel
+
+1. **PSR-4 Autoloading** (มาตรฐานกลางของ PHP ที่ Composer ใช้) กำหนดว่า namespace แต่ละ segment จะ map ตรงกับชื่อโฟลเดอร์ 1:1 แบบ exact-case และตาม **PSR-1 coding standard** namespace/class name ต้องเขียนแบบ **StudlyCaps** (ตัวใหญ่ขึ้นต้นทุกคำ) เช่น `App\Http\Controllers`, `App\Models` — สังเกตว่า `Http`, `Controllers`, `Models` ที่ Laravel สร้างให้ตั้งแต่ต้นก็เป็นตัวใหญ่ทั้งหมด ไม่มีที่ไหนเป็นตัวเล็ก
+2. ถ้าใช้คำสั่ง `php artisan make:controller Api/V1/AuthController` (พิมพ์ตัวใหญ่ตามธรรมเนียมที่เอกสาร Laravel แนะนำ) Laravel จะสร้างโฟลเดอร์ `Api/V1` ให้เองพร้อม namespace ตรงกันอัตโนมัติ — กรณีนี้คนเขียนโค้ดน่าจะ copy โค้ดที่มี `namespace ...Api\V1;` มาวางในโฟลเดอร์ที่ตั้งชื่อเองว่า `api/v1` (ตัวเล็ก) ทำให้เกิดความไม่ตรงกัน
+3. ถ้าเลือกแก้เป็นเลอะเทอะ (ลด namespace ลงเป็นตัวเล็กหมดแทน) จะขัดกับธรรมเนียมทั้ง Ecosystem เช่น ถ้าวันหลังมีคนรัน `php artisan make:controller Api/V1/SomethingController` (พิมพ์ตัวใหญ่ตามปกติ) จะได้โฟลเดอร์ `Api/V1` ใหม่ซ้อนขึ้นมาอีกอัน แยกจาก `api/v1` เดิม (บน Linux เห็นเป็นคนละโฟลเดอร์) เกิดโครงสร้างซ้ำซ้อนสับสนถาวร
+
+สรุปคือไม่ใช่ข้อจำกัดของ Linux แต่เป็นเรื่อง **ต้องเลือกให้ตรงกันทุกจุด** และเลือกทางที่ตรงกับ convention มาตรฐานของ Laravel/PSR-4 เพื่อไม่ให้ชนกับพฤติกรรมของเครื่องมือ (artisan generator) และโค้ดอื่น ๆ ในอนาคต
+
 - **`SQLSTATE[HY000] [2002] ... SSL connection error` / Deploy ค้างที่สถานะ "Deploy failed":** เพราะ `migrate` รันอัตโนมัติใน `CMD` แล้ว ถ้า SSL ผิดพลาด container จะไม่ start เลย ให้ดูสาเหตุที่แท็บ **Logs** ก่อนเสมอ ปกติแปลว่ายังไม่ได้ตั้งค่า `MYSQL_ATTR_SSL_CA` หรือไฟล์ `ca.pem` ไม่ถูกคัดลอกเข้า image (ดู Step 4)
 - **Container ขึ้น "Deploy failed" เพราะ Migration ไฟล์มีปัญหา:** เนื่องจาก migrate ผูกกับ `CMD` ทุกครั้งที่ start ถ้ามี Migration ใดพังกลางทาง แอปทั้งตัวจะไม่ขึ้นเลย (ต่างจากตอนรันมือที่แก้แล้วลองใหม่ได้ทันที) ให้แก้ไฟล์ Migration ที่ผิดแล้ว push โค้ดใหม่เพื่อ Deploy ซ้ำ
 - **อยากรันคำสั่ง artisan อื่น ๆ เอง (เช่น debug ข้อมูล) แต่ไม่มี Shell:** บน Free Plan ทำไม่ได้โดยตรง ทางเลือกคือ (1) อัปเกรดเป็นแพลนเสียเงินเพื่อปลดล็อก Shell/One-Off Jobs หรือ (2) เพิ่ม Route ชั่วคราวใน `routes/api.php` ที่เรียก Artisan command ผ่าน `Artisan::call()` แล้วลบออกทันทีหลังใช้งานเสร็จ (ห้ามปล่อยทิ้งไว้เพราะเป็นช่องโหว่ความปลอดภัย)
