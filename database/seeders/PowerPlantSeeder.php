@@ -22,10 +22,19 @@ class PowerPlantSeeder extends Seeder
             // ใช้ firstOrCreate ตาม code (unique) แทน create เพื่อให้รัน Seeder ซ้ำได้โดยไม่ error/ไม่ได้ข้อมูลซ้ำ
             $created = PowerPlant::firstOrCreate(['code' => $plant['code']], $plant);
 
-            // สร้างค่าการอ่านย้อนหลังเฉพาะตอนเพิ่งสร้างโรงไฟฟ้าใหม่ (กันข้อมูล readings ซ้ำเมื่อรัน seed ซ้ำ)
-            if (! $created->wasRecentlyCreated) {
+            // เติมค่าการอ่านเมื่อ "ไม่มีข้อมูลใน 24 ชม. ล่าสุด" เท่านั้น
+            // → รันซ้ำวันเดียวกันไม่ได้ข้อมูลซ้ำ แต่ deploy วันถัดไปจะได้กราฟสดใหม่เสมอ
+            // (จำเป็นบน Render Free ที่รัน db:seed ทุกครั้งที่ container ตื่น
+            //  และโปรเจกต์นี้ไม่มีตัว broadcast ค่า real-time จาก server แล้ว)
+            $hasRecent = $created->readings()
+                ->where('recorded_at', '>', now()->subDay())
+                ->exists();
+            if ($hasRecent) {
                 continue;
             }
+
+            // ล้างค่าอ่านเก่ากว่า 7 วัน กันตารางโตเรื่อย ๆ บน Aiven Free (1GB)
+            $created->readings()->where('recorded_at', '<', now()->subDays(7))->delete();
 
             // สร้างค่าการอ่านย้อนหลัง 24 ชั่วโมง ทุก 1 ชั่วโมง
             foreach (range(1, 24) as $hour) {

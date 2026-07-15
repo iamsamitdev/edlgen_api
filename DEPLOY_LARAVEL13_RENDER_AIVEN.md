@@ -35,11 +35,12 @@ RUN chown -R www-data:www-data /var/www/storage /var/www/bootstrap/cache
 
 EXPOSE 80
 
-# รัน Migration + Seeder อัตโนมัติทุกครั้งที่ Container เริ่มทำงาน (ทั้งตอน Deploy ใหม่ และตอนตื่นจาก Sleep Mode บน Free Tier)
-# แล้วค่อยเริ่ม Web Server ต่อ
+# รัน Migration + Seeder + storage:link อัตโนมัติทุกครั้งที่ Container เริ่มทำงาน
+# - storage:link: ให้รูปแจ้งเหตุเปิดผ่าน /storage/incidents/... ได้ (filesystem ของ Render เป็นแบบชั่วคราว จึงต้องสร้าง link ใหม่ทุกครั้ง)
+# - ${PORT:-80}: Render กำหนดพอร์ตผ่านตัวแปร PORT ให้อัตโนมัติ ถ้ารันในเครื่องเองใช้ 80
 # หมายเหตุ: Render Free Plan ไม่มี Shell/One-Off Jobs ให้ (เป็นฟีเจอร์ของแพลนเสียเงิน)
 # จึงต้องผูก db:seed ไว้ในนี้ด้วย โดย Seeder ของโปรเจกต์นี้ถูกเขียนให้ idempotent (ใช้ firstOrCreate) จึงรันซ้ำได้อย่างปลอดภัย ไม่สร้างข้อมูลซ้ำ
-CMD ["sh", "-c", "php artisan migrate --force && php artisan db:seed --force && php artisan serve --host=0.0.0.0 --port=80"]
+CMD ["sh", "-c", "php artisan migrate --force && php artisan db:seed --force && php artisan storage:link --force && php artisan serve --host=0.0.0.0 --port=${PORT:-80}"]
 ```
 
 > ⚠️ **ข้อควรระวัง:** ห้ามใช้ `chown -r` (ตัว r เล็ก) เพราะ BusyBox ของ Alpine รองรับเฉพาะ `-R` (ตัวใหญ่) แบบเดียวกับ Linux ทั่วไป ถ้าพิมพ์ผิดตัวเล็กจะได้ error `chown: unrecognized option` และ build ล้มเหลวทันที

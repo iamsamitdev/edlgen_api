@@ -21,7 +21,8 @@ class DatabaseSeeder extends Seeder
         );
 
         $this->call([
-            PowerPlantSeeder::class
+            PowerPlantSeeder::class,
+            DailyReportSeeder::class,
         ]);
     }
 }

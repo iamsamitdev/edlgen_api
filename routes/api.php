@@ -1,6 +1,9 @@
 <?php
 
+use App\Http\Controllers\Api\V1\IncidentController;
+use App\Http\Controllers\Api\V1\MeterReadingController;
 use App\Http\Controllers\Api\V1\PowerPlantController;
+use App\Http\Controllers\Api\V1\ReportController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\Api\V1\AuthController;
@@ -62,6 +65,18 @@ Route::prefix('v1')->group(function () {
         Route::post('/logout', [AuthController::class, 'logout']);
         // route สำหรับดึงข้อมูล user ปัจจุบัน (ต้องแนบ token)
         Route::get('/me', [AuthController::class, 'me']);
+
+        // ── เหตุขัดข้อง (Incidents) ──
+        Route::get('/incidents', [IncidentController::class, 'index']);
+        Route::get('/incidents/{id}', [IncidentController::class, 'show']);
+        Route::post('/incidents', [IncidentController::class, 'store']);
+
+        // ── ค่ามิเตอร์รายชั่วโมง (Meter Readings) ──
+        Route::get('/meter-readings/today', [MeterReadingController::class, 'today']);
+        Route::post('/meter-readings', [MeterReadingController::class, 'store']);
+
+        // ── รายงานการผลิตรายวัน (Daily Reports) ──
+        Route::get('/reports/daily', [ReportController::class, 'daily']);
     });
 
     // route สำหรับดึงรายการโรงไฟฟ้า (Power Plant) ทั้งหมด

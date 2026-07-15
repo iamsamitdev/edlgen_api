@@ -24,6 +24,12 @@ class PowerPlant extends Model
         return $this->hasMany(EnergyReading::class);
     }
 
+    // ค่าการอ่านล่าสุด 1 รายการ (ใช้โชว์กำลังผลิตปัจจุบัน)
+    public function latestReading()
+    {
+        return $this->hasOne(EnergyReading::class)->latestOfMany('recorded_at');
+    }
+
     // โรงไฟฟ้า 1 แห่ง มีเหตุขัดข้องหลายรายการ
     public function incidents(): HasMany
     {
